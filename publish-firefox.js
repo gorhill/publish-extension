@@ -27,6 +27,7 @@ import process from 'node:process';
 
 /******************************************************************************/
 
+const { logError, logWarn } = utils;
 const commandLineArgs = utils.commandLineArgs;
 const amoExtensionId = commandLineArgs.storeid;
 const amoChannel = commandLineArgs.channel || '';
@@ -73,7 +74,8 @@ async function requestSignature(packagePathIn, packagePathOut, manifest) {
         data: signingRequestDetails,
     } = await utils.fetchEx(signingRequest, 'json');
     if ( signingRequestResponse.ok !== true ) {
-        console.log(`Error: Creating new version failed -- server error ${signingRequestResponse.status}`);
+        logError(`Error: Creating new version failed -- server error ${signingRequestResponse.status}`);
+        logWarn(JSON.stringify(signingRequestDetails, null, 2));
         process.exit(1);
     }
     console.log('Request for signing xpi package succeeded');
@@ -82,14 +84,14 @@ async function requestSignature(packagePathIn, packagePathOut, manifest) {
 
     console.log('Waiting for AMO to process the request to sign the self-hosted xpi package...');
     const signingCheckURL = signingRequestDetails.url;
-    const interval = 180 // check every 3 minutes
-    let countdown = 30 * 60 / interval // for at most 30 minutes
+    const interval = 180; // check every 3 minutes
+    let countdown = 30 * 60 / interval; // for at most 30 minutes
     let downloadURL;
     for (;;) {
         await utils.sleep(60);
-        countdown -= 1
+        countdown -= 1;
         if ( countdown <= 0 ) {
-            console.log('Error: AMO signing timed out');
+            logError('Error: AMO signing timed out');
             process.exit(1);
         }
         const signingCheckRequest = new Request(signingCheckURL, {
@@ -102,12 +104,12 @@ async function requestSignature(packagePathIn, packagePathOut, manifest) {
             data: signingCheckDetails,
         } = await utils.fetchEx(signingCheckRequest, 'json');
         if ( signingCheckResponse.ok !== true ) {
-            console.log(`Error: AMO signing failed -- server error ${signingCheckResponse.status}`);
+            logError(`Error: AMO signing failed -- server error ${signingCheckResponse.status}`);
             process.exit(1);
         }
         if ( signingCheckDetails.processed !== true ) { continue; }
         if ( signingCheckDetails.valid !== true ) {
-            console.log('Error: AMO validation failed')
+            logError('Error: AMO validation failed');
             process.exit(1);
         }
         if ( Array.isArray(signingCheckDetails.files) === false ) { continue; }
@@ -115,12 +117,12 @@ async function requestSignature(packagePathIn, packagePathOut, manifest) {
         if ( signingCheckDetails.files[0].signed !== true ) { continue; }
         downloadURL = signingCheckDetails.files[0].download_url;
         if ( Boolean(downloadURL) === false ) {
-            console.log('Error: AMO signing failed')
+            logError('Error: AMO signing failed');
             process.exit(1);
         }
         break;
     }
-    console.log('Self-hosted xpi package successfully signed')
+    console.log('Self-hosted xpi package successfully signed');
 
     console.log(`Downloading signed self-hosted xpi package from ${downloadURL}...`);
     const downloadRequest = new Request(downloadURL, {
@@ -133,7 +135,7 @@ async function requestSignature(packagePathIn, packagePathOut, manifest) {
         data: signedPackage,
     } = await utils.fetchEx(downloadRequest, 'bytes');
     if ( downloadResponse.ok !== true ) {
-        console.log(`Error: Download signed package failed -- server error ${downloadResponse.status}`);
+        logError(`Error: Download signed package failed -- server error ${downloadResponse.status}`);
         process.exit(1);
     }
     await fs.writeFile(packagePathOut, signedPackage);
@@ -167,7 +169,7 @@ async function main() {
 
     const manifest = await utils.getManifestFromPackage(packagePath);
     if ( manifest === undefined ) {
-        console.log('Error: Unable to find manifest file');
+        logError('Error: Unable to find manifest file');
         process.exit(1);
     }
     // If self-hosted, modify manifest with auto-update information
@@ -176,14 +178,14 @@ async function main() {
         `https://raw.githubusercontent.com/${ghapi.details.owner}/${ghapi.details.repo}/master/dist/firefox/updates.json`;
         const r = await utils.updateManifestInPackage(packagePath, manifest);
         if ( r !== true ) {
-            console.log('Error: Unable to update manifest file');
+            logError('Error: Unable to update manifest file');
             process.exit(1);
         }
     }
 
     const tempDir = await utils.getTempDir();
     const signedPackageName = assetInfo.name.replace('.xpi', '.signed.xpi');
-    const signedPackagePath = `${tempDir}/${signedPackageName}`
+    const signedPackagePath = `${tempDir}/${signedPackageName}`;
 
     await requestSignature(packagePath, signedPackagePath, manifest);
 
@@ -191,7 +193,7 @@ async function main() {
     if ( amoChannel === 'unlisted' ) {
         const uploadResult = await ghapi.uploadAssetToRelease(signedPackagePath, 'application/zip');
         if ( uploadResult === undefined ) {
-            console.log(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
+            logError(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
             process.exit(1);
         }
 

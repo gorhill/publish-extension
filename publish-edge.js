@@ -26,6 +26,7 @@ import process from 'node:process';
 
 /******************************************************************************/
 
+const logError = utils.logError;
 const commandLineArgs = utils.commandLineArgs;
 const storeId = commandLineArgs.storeid;
 
@@ -67,12 +68,12 @@ async function publishToEdgeStore(filePath, productId) {
     });
     const { response: uploadResponse } = await utils.fetchEx(uploadRequest);
     if ( uploadResponse.status !== 202 ) {
-        console.log(`Upload failed -- server error ${uploadResponse.status}`);
+        logError(`Upload failed -- server error ${uploadResponse.status}`);
         process.exit(1);
     }
     const operationId = uploadResponse.headers.get('Location');
     if ( operationId === undefined ) {
-        console.log(`Upload failed -- missing Location header`);
+        logError(`Upload failed -- missing Location header`);
         process.exit(1);
     }
     console.log(`Upload succeeded`);
@@ -83,9 +84,9 @@ async function publishToEdgeStore(filePath, productId) {
     let countdown = 15 * 60 / interval; // for at most 15 minutes
     for (;;) {
         await utils.sleep(interval);
-        countdown -= 1
+        countdown -= 1;
         if ( countdown <= 0 ) {
-            console.log('Error: Microsoft store timed out')
+            logError('Error: Microsoft store timed out');
             process.exit(1);
         }
         const uploadStatusRequest = new Request(`${uploadURL}/operations/${operationId}`, {
@@ -99,26 +100,26 @@ async function publishToEdgeStore(filePath, productId) {
             data: uploadStatusDict,
         } = await utils.fetchEx(uploadStatusRequest, 'json');
         if ( uploadStatusResponse.status !== 200 ) {
-            console.log(`Upload status check failed -- server error ${uploadStatusResponse.status}`);
+            logError(`Upload status check failed -- server error ${uploadStatusResponse.status}`);
             process.exit(1);
         }
         const { status } = uploadStatusDict;
         if ( status === undefined || status === 'Failed' ) {
-            console.log(`Upload status check failed -- server error ${status}`);
+            logError(`Upload status check failed -- server error ${status}`);
             process.exit(1);
         }
-        if ( status === 'InProgress' ) { continue }
-        console.log('Package ready to be published.')
+        if ( status === 'InProgress' ) { continue; }
+        console.log('Package ready to be published.');
         break;
     }
 
     // Publish
     // https://learn.microsoft.com/en-us/microsoft-edge/extensions-chromium/update/api/addons-api-reference?tabs=v1-1#publish-the-product-draft-submission
-    console.log('Publish package...')
+    console.log('Publish package...');
     const publishURL = `https://api.addons.microsoftedge.microsoft.com/v1/products/${productId}/submissions`;
     const publishNotes = {
         'Notes': commandLineArgs.notes || 'Routine update',
-    }
+    };
     const publishRequest = new Request(publishURL, {
         body: JSON.stringify(publishNotes),
         headers: {
@@ -129,14 +130,14 @@ async function publishToEdgeStore(filePath, productId) {
     });
     const { response: publishResponse } = await utils.fetchEx(publishRequest);
     if ( publishResponse.status !== 202 ) {
-        console.log(`Publish failed -- server error ${publishResponse.status}`);
+        logError(`Publish failed -- server error ${publishResponse.status}`);
         process.exit(1);
     }
     if ( publishResponse.headers.get('Location') === undefined ) {
-        console.log(`Publish failed -- missing Location header`);
+        logError(`Publish failed -- missing Location header`);
         process.exit(1);
     }
-    console.log('Publish succeeded.')
+    console.log('Publish succeeded.');
 }
 
 /******************************************************************************/
@@ -157,7 +158,7 @@ async function main() {
     const edgeStoreName = await extensionNameFromEdgeStore();
     const manifestName = await utils.getExtensionNameFromPackage(packagePath);
     if ( manifestName && manifestName !== edgeStoreName ) {
-        console.log(`Extension name mismatch between manifest and Edge Store:\n  "${manifestName}" != "${edgeStoreName}"`);
+        logError(`Extension name mismatch between manifest and Edge Store:\n  "${manifestName}" != "${edgeStoreName}"`);
         process.exit(1);
     }
 
@@ -210,7 +211,7 @@ async function main() {
 main().then(result => {
     utils.cleanDo();
     if ( result !== undefined ) {
-        console.log(result);
+        logError(result);
         process.exit(1);
     }
     process.exit(0);

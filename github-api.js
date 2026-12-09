@@ -22,6 +22,7 @@
 import * as fs from 'node:fs/promises';
 import { commandLineArgs, fetchEx } from './utils.js';
 import { getSecret, getTempDir, intFromVersion, shellExec } from './utils.js';
+import { logError } from './utils.js';
 import path from 'node:path';
 
 /******************************************************************************/
@@ -175,7 +176,7 @@ export async function updateFirefoxAutoUpdateFile(updateFilePath, details) {
     validateGithubVars();
     const { amoExtensionId, manifest, signedPackageName } = details;
     if ( amoExtensionId === undefined ) {
-        console.log(`amoExtensionId = ${amoExtensionId}`);
+        logError(`amoExtensionId = ${amoExtensionId}`);
         return;
     }
     if ( manifest === undefined ) {
@@ -183,27 +184,27 @@ export async function updateFirefoxAutoUpdateFile(updateFilePath, details) {
         return;
     }
     if ( signedPackageName === undefined ) {
-        console.log(`signedPackageName = ${signedPackageName}`);
+        logError(`signedPackageName = ${signedPackageName}`);
         return;
     }
     let r = await shellExec(`git diff --staged`);
     if ( r ) {
-        console.log(`git diff --staged = ${r}`);
+        logError(`git diff --staged = ${r}`);
         return;
     }
     const text = await fs.readFile(updateFilePath, {
         encoding: 'utf8'
     }).catch(reason => {
-        console.log(`${reason}`);
+        logError(`${reason}`);
     });
     if ( text === undefined ) {
-        console.log(`fs.readFile = ${text}`);
+        logError(`fs.readFile = ${text}`);
         return;
     }
     const data = JSON.parse(text);
     const update = data.addons[amoExtensionId].updates[0];
     if ( intFromVersion(manifest.version) < intFromVersion(update.version) ) {
-        console.log(`New version older than current version: ${update.version} < ${manifest.version}`);
+        logError(`New version older than current version: ${update.version} < ${manifest.version}`);
         return;
     }
     update.version = manifest.version;
@@ -212,7 +213,7 @@ export async function updateFirefoxAutoUpdateFile(updateFilePath, details) {
     await shellExec(`git add -u "${updateFilePath}"`);
     r = await shellExec(`git status -s "${updateFilePath}"`);
     if ( Boolean(r) === false ) {
-        console.log(`git status -s "${updateFilePath}" = ${r}`);
+        logError(`git status -s "${updateFilePath}" = ${r}`);
         return;
     }
     shellExec(`

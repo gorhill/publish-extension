@@ -65,13 +65,13 @@ export async function fetchEx(...args) {
         break;
     }
     const response = await fetch(...fetchArgs).catch(reason => {
-        console.log(`${reason}`);
+        logError(reason);
     });
     if ( response === undefined ) { return { }; }
-    if ( response.ok !== true ) {
-        console.log(response.statusText);
-        return { response };
-    }
+    //if ( response.ok !== true ) {
+    //    console.log(response.statusText);
+    //    return { response };
+    //}
     let data;
     switch ( responseType ) {
     case 'bytes':
@@ -88,7 +88,7 @@ export async function fetchEx(...args) {
 }
 
 export function reportFetchError(response) {
-    console.log(response.statusText);
+    logError(response.statusText);
 }
 
 /******************************************************************************/
@@ -168,7 +168,7 @@ export class JWT {
             jti: `${Math.random()}`,
             iat: now,
             exp: now + this.#timeout,
-        }
+        };
         const token = jwtSimple.encode(payload, this.#secret);
         return 'JWT ' + token;
     }
@@ -288,3 +288,13 @@ export const commandLineArgs = (( ) => {
     }
     return args;
 })();
+
+/******************************************************************************/
+
+export function logError(...args) {
+    console.log(`\x1B[0;31m${args.join(' ')}\x1B[0m`);
+}
+
+export function logWarn(...args) {
+    console.log(`\x1B[0;33m${args.join(' ')}\x1B[0m`);
+}

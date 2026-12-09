@@ -26,6 +26,7 @@ import process from 'node:process';
 
 /******************************************************************************/
 
+const logError = utils.logError;
 const commandLineArgs = utils.commandLineArgs;
 const amoExtensionId = commandLineArgs.storeid;
 const amoChannel = commandLineArgs.channel || '';
@@ -58,14 +59,14 @@ async function checkSignature(packagePathIn, packagePathOut, manifest) {
     const { file } = signingCheckDetails;
     console.log(`AMO validation: ${file?.status}`);
     if ( file.status === 'disabled' ) {
-        console.log('Error: AMO signing failed')
+        logError('Error: AMO signing failed');
         process.exit(1);
     }
     if ( file.status === 'unreviewed' ) {
-        console.log('Error: AMO signing is pending')
+        logError('Error: AMO signing is pending');
         process.exit(1);
     }
-    console.log('Success: xpi package successfully signed')
+    console.log('Success: xpi package successfully signed');
 
     console.log(`Downloading signed self-hosted xpi package from ${file.url}...`);
     const downloadRequest = new Request(file.url, {
@@ -78,7 +79,7 @@ async function checkSignature(packagePathIn, packagePathOut, manifest) {
         data: signedPackage,
     } = await utils.fetchEx(downloadRequest, 'bytes');
     if ( downloadResponse.ok !== true ) {
-        console.log(`Error: Download signed package failed -- server error ${downloadResponse.status}`);
+        logError(`Error: Download signed package failed -- server error ${downloadResponse.status}`);
         process.exit(1);
     }
     await fs.writeFile(packagePathOut, signedPackage);
@@ -111,7 +112,7 @@ async function main() {
 
     const manifest = await utils.getManifestFromPackage(packagePath);
     if ( manifest === undefined ) {
-        console.log('Error: Unable to find manifest file');
+        logError('Error: Unable to find manifest file');
         process.exit(1);
     }
 
@@ -121,14 +122,14 @@ async function main() {
     if ( signedPackageName.includes('.signed.') === false ) {
         const tempDir = await utils.getTempDir();
         signedPackageName = assetInfo.name.replace('.xpi', '.signed.xpi');
-        signedPackagePath = `${tempDir}/${signedPackageName}`
+        signedPackagePath = `${tempDir}/${signedPackageName}`;
 
         await checkSignature(packagePath, signedPackagePath, manifest);
 
         // Upload to GitHub
         const uploadResult = await ghapi.uploadAssetToRelease(signedPackagePath, 'application/zip');
         if ( uploadResult === undefined ) {
-            console.log(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
+            logError(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
             process.exit(1);
         }
 

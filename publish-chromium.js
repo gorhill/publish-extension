@@ -26,6 +26,7 @@ import process from 'node:process';
 
 /******************************************************************************/
 
+const { logError, logWarn } = utils;
 const commandLineArgs = utils.commandLineArgs;
 const storeId = commandLineArgs.storeid;
 
@@ -61,7 +62,7 @@ async function publishToCWS(details) {
     const cwsName = await extensionNameFromCWS();
     const manifestName = await utils.getExtensionNameFromPackage(packagePath);
     if ( manifestName && manifestName !== cwsName ) {
-        console.log(`Extension name mismatch between manifest and CWS:\n  "${manifest.name}" != "${cwsName}"`);
+        logError(`Extension name mismatch between manifest and CWS:\n  "${manifest.name}" != "${cwsName}"`);
         process.exit(1);
     }
 
@@ -100,12 +101,12 @@ async function publishToCWS(details) {
         data: responseDict,
     } = await utils.fetchEx(authRequest, 'json');
     if ( responseDict === undefined ) {
-        console.error(`Error: Auth failed -- server error ${authResponse.statusText}`);
+        logError(`Error: Auth failed -- server error ${authResponse.statusText}`);
         process.exit(1);
     }
     if ( responseDict.access_token === undefined ) {
-        console.error('Error: Auth failed -- no access token');
-        console.error('Error: Auth failed --', JSON.stringify(responseDict, null, 2));
+        logError('Error: Auth failed -- no access token');
+        logWarn('Error: Auth failed --', JSON.stringify(responseDict, null, 2));
         process.exit(1);
     }
     const cwsAuth = `Bearer ${responseDict.access_token}`;
@@ -114,7 +115,7 @@ async function publishToCWS(details) {
     const data = await fs.readFile(packagePath);
 
     // Upload
-    console.log('Uploading package...')
+    console.log('Uploading package...');
     const uploadURL = `https://www.googleapis.com/upload/chromewebstore/v1.1/items/${storeId}`;
     const uploadRequest = new Request(uploadURL, {
         body: data,
@@ -129,17 +130,18 @@ async function publishToCWS(details) {
         data: uploadDict,
     } = await utils.fetchEx(uploadRequest, 'json');
     if ( uploadDict === undefined ) {
-        console.error(`Upload failed -- server error ${uploadResponse.statusText}`);
+        logError(`Upload failed -- server error ${uploadResponse.statusText}`);
         return;
     }
     if ( uploadDict.uploadState !== 'SUCCESS' ) {
-        console.error(`Upload failed -- server error ${JSON.stringify(uploadDict)}`);
+        logError('Upload failed -- server error');
+        logWarn(JSON.stringify(uploadDict, null, 2));
         return;
     }
-    console.log('Upload succeeded.')
+    console.log('Upload succeeded.');
 
     // Publish
-    console.log('Publishing package...')
+    console.log('Publishing package...');
     const publishURL = `https://www.googleapis.com/chromewebstore/v1.1/items/${storeId}/publish`;
     const publishRequest = new Request(publishURL, {
         headers: {
@@ -154,17 +156,17 @@ async function publishToCWS(details) {
         data: publishDict,
     } = await utils.fetchEx(publishRequest, 'json');
     if ( publishDict === undefined ) {
-        console.error(`Error: Chrome store publishing failed -- server error ${publishResponse.statusText}`);
+        logError(`Error: Chrome store publishing failed -- server error ${publishResponse.statusText}`);
         return;
     }
     if (
         Array.isArray(publishDict.status) === false ||
         publishDict.status.includes('OK') === false
     ) {
-        console.error(`Publishing failed -- server error ${publishDict.status}`);
+        logError(`Publishing failed -- server error ${publishDict.status}`);
         return;
     }
-    console.log('Publishing succeeded.')
+    console.log('Publishing succeeded.');
 }
 
 /******************************************************************************/
@@ -203,7 +205,7 @@ async function publishToGithub(details) {
         'application/x-chrome-package'
     );
     if ( uploadResult === undefined ) {
-        console.log(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
+        logError(`Failed to upload signed package to ${ghapi.details.owner}/${ghapi.details.repo}/${ghapi.details.tag}`);
         process.exit(1);
     }
 
@@ -227,7 +229,7 @@ async function publishToGithub(details) {
     await utils.shellExec(`git add -u "${crxupdatepath}"`);
     const r = await utils.shellExec(`git status -s "${crxupdatepath}"`);
     if ( Boolean(r) === false ) {
-        console.log(`git status -s "${crxupdatepath}" = ${r}`);
+        logError(`git status -s "${crxupdatepath}" = ${r}`);
         return;
     }
     utils.shellExec(`
@@ -273,7 +275,7 @@ async function main() {
 main().then(result => {
     utils.cleanDo();
     if ( result !== undefined ) {
-        console.log(result);
+        logError(result);
         process.exit(1);
     }
     process.exit(0);
